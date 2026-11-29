@@ -13,6 +13,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Prepare Source
+        shell: bash
+        run: |
+          if [ ! -f settings.gradle ]; then
+            ZIP=$(find . -type f -name 'ScorePathLive_v1_2_FreeInput_OneUpload.zip' -print -quit)
+            if [ -n "$ZIP" ]; then
+              mkdir -p extracted
+              unzip -o "$ZIP" -d extracted
+            fi
+          fi
+          FILE=$(find . -type f -name settings.gradle -print -quit)
+          if [ -z "$FILE" ]; then
+            echo "::error::Android source files not found"
+            exit 1
+          fi
+          PROJECT_DIR=$(realpath "$(dirname "$FILE")")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -31,18 +51,22 @@ jobs:
 
       - name: Test Engine
         run: |
-          if [ -f tests/engine.test.js ]; then
-            node tests/engine.test.js
-          else
-            echo "::warning::Test file missing, skipping test"
-          fi
+          cd "$PROJECT_DIR"
+          node tests/engine.test.js
 
       - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon :app:assembleDebug
+
+      - name: Prepare APK
+        run: |
+          mkdir -p output
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" output/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ScorePathLive-v1.2-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: output/app-debug.apk
           if-no-files-found: error
